@@ -169,6 +169,74 @@ func TestTargetPathHTMLRedirectAlias(t *testing.T) {
 	}
 }
 
+// Issue 15066
+func TestAliasWithHtmExtension15066(t *testing.T) {
+	t.Parallel()
+
+	files := `
+-- hugo.toml --
+disableKinds = ['home','rss','section','sitemap','taxonomy','term']
+uglyURLs = true
+
+[mediaTypes]
+  [mediaTypes.'text/html']
+    suffixes = ['html', 'htm']
+
+[outputFormats]
+  [outputFormats.html]
+    mediaType = 'text/html'
+-- content/tutorials.md --
+---
+title: Tutorials
+url: /tutorials.htm
+aliases: ["/tutorials/index.html", "/tutorials/index.htm"]
+---
+-- layouts/page.html --
+{{ .Title }}
+`
+
+	b := Test(t, files)
+
+	// Both alias files should be created at the literal paths the user
+	// asked for, instead of being treated as directories or having
+	// ".html" tacked onto an already extensioned name.
+	b.AssertFileContent("public/tutorials/index.html", "url=/tutorials.htm")
+	b.AssertFileContent("public/tutorials/index.htm", "url=/tutorials.htm")
+}
+
+// Issue 15066: configured suffix order picks the trailing-slash filename.
+func TestAliasDirectoryUsesConfiguredSuffix15066(t *testing.T) {
+	t.Parallel()
+
+	files := `
+-- hugo.toml --
+disableKinds = ['home','rss','section','sitemap','taxonomy','term']
+
+[mediaTypes]
+  [mediaTypes.'text/html']
+    suffixes = ['htm', 'html']
+
+[outputFormats]
+  [outputFormats.html]
+    mediaType = 'text/html'
+-- content/s1/p1.md --
+---
+title: p1
+aliases: [a, c.html, d.htm]
+---
+-- layouts/page.html --
+{{ .Title }}
+`
+
+	b := Test(t, files)
+
+	// Directory-style alias "a" gets index.<first suffix>, i.e. index.htm.
+	b.AssertFileContent("public/s1/a/index.htm", "url=")
+	// Aliases that already carry a configured suffix are preserved verbatim.
+	b.AssertFileContent("public/s1/c.html", "url=")
+	b.AssertFileContent("public/s1/d.htm", "url=")
+}
+
 func TestAliasNIssue14053(t *testing.T) {
 	t.Parallel()
 

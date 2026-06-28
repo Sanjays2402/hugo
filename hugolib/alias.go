@@ -36,10 +36,19 @@ type aliasHandler struct {
 	ts        *tplimpl.TemplateStore
 	log       loggers.Logger
 	allowRoot bool
+	// suffixes is the list of file suffixes configured for the output
+	// format's media type (in priority order). Used to recognise aliases
+	// that already carry an explicit extension and to pick a default
+	// trailing-slash filename suffix. Empty means fall back to "html".
+	suffixes []string
 }
 
 func newAliasHandler(ts *tplimpl.TemplateStore, l loggers.Logger, allowRoot bool) aliasHandler {
-	return aliasHandler{ts, l, allowRoot}
+	return aliasHandler{ts: ts, log: l, allowRoot: allowRoot}
+}
+
+func newAliasHandlerForFormat(ts *tplimpl.TemplateStore, l loggers.Logger, allowRoot bool, of output.Format) aliasHandler {
+	return aliasHandler{ts: ts, log: l, allowRoot: allowRoot, suffixes: of.MediaType.Suffixes()}
 }
 
 type aliasPage struct {
@@ -94,7 +103,7 @@ func (s *Site) writeDestAlias(path, permalink string, outputFormat output.Format
 }
 
 func (s *Site) publishDestAlias(allowRoot bool, path, permalink string, outputFormat output.Format, p page.Page) (err error) {
-	handler := newAliasHandler(s.GetTemplateStore(), s.Log, allowRoot)
+	handler := newAliasHandlerForFormat(s.GetTemplateStore(), s.Log, allowRoot, outputFormat)
 
 	targetPath, err := handler.targetPathAlias(path)
 	if err != nil {
@@ -176,13 +185,40 @@ func (a aliasHandler) targetPathAlias(src string) (string, error) {
 		}
 	}
 
-	// Add the final touch
+	// Add the final touch.
+	//
+	// Use the configured suffixes for the alias's output-format media type
+	// (e.g. "html", or ["htm", "html"] when the project reconfigures
+	// text/html). Aliases that already end in any configured suffix are
+	// written verbatim, including .htm. When the alias is a directory we
+	// append "index." + first configured suffix so the redirector lines up
+	// with the rest of the site (see issue #15066).
 	alias = strings.TrimPrefix(alias, "/")
+	suffixes := a.suffixes
+	if len(suffixes) == 0 {
+		suffixes = []string{"html"}
+	}
 	if strings.HasSuffix(alias, "/") {
-		alias = alias + "index.html"
-	} else if !strings.HasSuffix(alias, ".html") {
-		alias = alias + "/" + "index.html"
+		alias = alias + "index." + suffixes[0]
+	} else if !aliasHasKnownSuffix(alias, suffixes) {
+		alias = alias + "/" + "index." + suffixes[0]
 	}
 
 	return filepath.FromSlash(alias), nil
+}
+
+// aliasHasKnownSuffix reports whether the trailing component of alias
+// ends in one of the configured suffixes (case-insensitive on the suffix
+// match itself; alias filenames are produced by Hugo and are lower-cased
+// elsewhere, so a simple HasSuffix is enough here).
+func aliasHasKnownSuffix(alias string, suffixes []string) bool {
+	for _, s := range suffixes {
+		if s == "" {
+			continue
+		}
+		if strings.HasSuffix(alias, "."+s) {
+			return true
+		}
+	}
+	return false
 }

@@ -140,8 +140,20 @@ func (po *pageOutput) Aliases() []string {
 
 		a = path.Join(baseDir, a)
 
-		if conf.C.IsUglyURLSection(p.Section()) && !strings.HasSuffix(a, ".html") {
-			a += ".html"
+		if conf.C.IsUglyURLSection(p.Section()) {
+			// Match the alias's literal extension against the configured
+			// suffixes for this output format's media type. Aliases that
+			// already end in any configured suffix are kept as-is
+			// (preserving .htm, etc.), otherwise we append the first
+			// configured suffix to produce the ugly-URL filename.
+			// See issue #15066.
+			suffixes := f.MediaType.Suffixes()
+			if len(suffixes) == 0 {
+				suffixes = []string{"html"}
+			}
+			if !aliasHasKnownSuffix(a, suffixes) {
+				a += "." + suffixes[0]
+			}
 		}
 
 		aliases[i] = a
