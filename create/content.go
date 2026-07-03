@@ -171,7 +171,7 @@ func (b *contentBuilder) buildDir() error {
 		})
 	}
 
-	if err := b.h.Build(hugolib.BuildCfg{NoBuildLock: true, SkipRender: true, ContentInclusionFilter: contentInclusionFilter}); err != nil {
+	if err := b.h.Build(hugolib.BuildCfg{NoBuildLock: true, SkipRender: true, ContentScaffold: true, ContentInclusionFilter: contentInclusionFilter}); err != nil {
 		return err
 	}
 
@@ -244,7 +244,7 @@ func (b *contentBuilder) buildFile() (string, error) {
 		return "", errTargetConflict(contentPlaceholderAbsFilename)
 	}
 
-	if err := b.h.Build(hugolib.BuildCfg{NoBuildLock: true, SkipRender: true, ContentInclusionFilter: contentInclusionFilter}); err != nil {
+	if err := b.h.Build(hugolib.BuildCfg{NoBuildLock: true, SkipRender: true, ContentScaffold: true, ContentInclusionFilter: contentInclusionFilter}); err != nil {
 		return "", err
 	}
 

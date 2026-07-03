@@ -159,6 +159,44 @@ site RegularPages: {{ len site.RegularPages  }}
 	cContains(c, readFileFromFs(t, fs.Source, filepath.Join("content", "mypage.md")), `draft: true`)
 }
 
+// Issue 15078: `hugo new content` inside a section whose _index.md
+// sets `cascade.draft: true` (or otherwise makes children ineligible for
+// the current build, e.g. cascade of future publishDate) used to fail with
+// "no page found ... target path conflicts with existing content", even
+// though the placeholder file was written to disk. The placeholder page
+// inherited the cascaded draft:true and was dropped from the page map, so
+// the follow-up GetContentPage lookup returned nil.
+func TestNewContentUnderDraftCascadeSection(t *testing.T) {
+	c := qt.New(t)
+	mm := afero.NewMemMapFs()
+	c.Assert(initFs(mm), qt.IsNil)
+
+	// Section _index.md that cascades draft: true to all children.
+	c.Assert(mm.MkdirAll(filepath.Join("content", "posts", "drafts"), 0o755), qt.IsNil)
+	c.Assert(afero.WriteFile(mm, filepath.Join("content", "posts", "drafts", "_index.md"), []byte(`---
+title: Drafts
+cascade:
+    draft: true
+---
+`), 0o755), qt.IsNil)
+
+	cfg, fs := newTestCfg(c, mm)
+	conf := testconfig.GetTestConfigs(fs.Source, cfg)
+	h, err := hugolib.NewHugoSites(deps.DepsCfg{Configs: conf, Fs: fs})
+	c.Assert(err, qt.IsNil)
+
+	err = create.NewContent(h, "", "posts/drafts/trip-to-puebla/index.md", false)
+	c.Assert(err, qt.IsNil)
+
+	// The archetype must be applied (i.e. the placeholder must be resolvable
+	// as a page). If the placeholder is dropped from the page map, the file
+	// is left as the "Content Placeholder" scaffolding text.
+	got := readFileFromFs(t, fs.Source, filepath.Join("content", "posts", "drafts", "trip-to-puebla", "index.md"))
+	c.Assert(strings.Contains(got, "Content Placeholder"), qt.IsFalse,
+		qt.Commentf("placeholder text was not replaced by archetype output:\n%s", got))
+	cContains(c, got, `draft: true`)
+}
+
 func initFs(fs afero.Fs) error {
 	perm := os.FileMode(0o755)
 	var err error

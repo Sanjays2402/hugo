@@ -330,6 +330,7 @@ func (h *HugoSites) assemble(ctx context.Context, l logg.LevelLogger, bcfg *Buil
 		h,
 		assemblers[0].s.pageMap,
 		bcfg.WhatChanged,
+		bcfg.ContentScaffold,
 	)
 	for _, s := range assemblers {
 		s.a = apa

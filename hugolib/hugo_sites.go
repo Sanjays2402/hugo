@@ -626,6 +626,12 @@ type BuildCfg struct {
 	// Set when the buildlock is already acquired (e.g. the archetype content builder).
 	NoBuildLock bool
 
+	// Set by "hugo new content" to keep otherwise-dropped pages (drafts,
+	// future, expired) in the page map so the newly created placeholder
+	// can be resolved even when a cascade (e.g. draft: true) or its own
+	// front matter would normally drop it. See issue #15078.
+	ContentScaffold bool
+
 	testCounters *buildCounters
 }
 

@@ -49,6 +49,10 @@ type allPagesAssembler struct {
 
 	assembleChanges            *WhatChanged
 	assembleSectionsInParallel bool
+	// contentScaffold is set for the transient build triggered by
+	// "hugo new content" so drafts/future/expired pages are not dropped
+	// from the tree. See issue #15078.
+	contentScaffold bool
 
 	pwRoot *doctree.NodeShiftTreeWalker[contentNode] // walks pages.
 	rwRoot *doctree.NodeShiftTreeWalker[contentNode] // walks resources.
@@ -65,6 +69,7 @@ func newAllPagesAssembler(
 	h *HugoSites,
 	m *pageMap,
 	assembleChanges *WhatChanged,
+	contentScaffold bool,
 ) *allPagesAssembler {
 	rw := &doctree.NodeShiftTreeWalker[contentNode]{
 		Tree:        m.treeResources,
@@ -89,6 +94,7 @@ func newAllPagesAssembler(
 		assembleSectionsInParallel: !h.isRebuild(), // On partial rebuilds, there's potential data races with parallel section assembly.
 		pwRoot:                     pw,
 		rwRoot:                     rw,
+		contentScaffold:            contentScaffold,
 	}
 }
 
@@ -279,13 +285,18 @@ func (a *allPagesAssembler) doCreatePages(prefix string, depth int) error {
 						case kinds.KindHome, kinds.KindSection, kinds.KindTaxonomy:
 							// We need to keep these for the structure.
 						default:
-							// Drop this page.
-							a.droppedPages.WithWriteLock(
-								func(m map[*Site][]string) error {
-									m[site] = append(m[site], s)
-									return nil
-								},
-							)
+							// Drop this page (unless we're scaffolding new content,
+							// in which case we keep it around so "hugo new content"
+							// can resolve the newly created placeholder even when a
+							// cascade would normally drop it. See issue #15078.
+							if !a.contentScaffold {
+								a.droppedPages.WithWriteLock(
+									func(m map[*Site][]string) error {
+										m[site] = append(m[site], s)
+										return nil
+									},
+								)
+							}
 						}
 					}
 
