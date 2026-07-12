@@ -64,8 +64,15 @@ type lockTracker struct {
 
 // Lock tracks the ids in use. We use this information to do garbage collection
 // after a Hugo build.
+//
+// The lowercased id is also tracked so the pruner can detect usage on
+// case-insensitive filesystems (macOS APFS, Windows) where the on-disk name
+// may differ in case from the cache key. See #15101.
 func (l *lockTracker) Lock(id string) {
 	l.seen.AddIfAbsent(id)
+	if lower := strings.ToLower(id); lower != id {
+		l.seen.AddIfAbsent(lower)
+	}
 	l.Locker.Lock(id)
 }
 
